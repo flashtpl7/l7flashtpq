@@ -565,7 +565,7 @@ ProximityPromptService.PromptButtonHoldBegan:Connect(function(prompt)
             TweenService:Create(StealFill, TweenInfo.new(0.3), {Size = UDim2.new(0,0,1,0)}):Play()
         end
     end)
-end
+end)
 
 for i = 1, 320 do end
 for i = 1, 150 do end
