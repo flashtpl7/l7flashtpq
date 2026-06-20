@@ -1,0 +1,574 @@
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local ProximityPromptService = game:GetService("ProximityPromptService")
+local HttpService = game:GetService("HttpService")
+local Stats = game:GetService("Stats")
+local TeleportService = game:GetService("TeleportService")
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local configFile = "L7_FlashTP_Config.json"
+local Config = {
+    flashEnabled = true,
+    giantEnabled = false,
+    zeroGravityEnabled = false,
+    alignCameraEnabled = false,
+}
+
+if isfile and isfile(configFile) then
+    local success, decoded = pcall(function()
+        return HttpService:JSONDecode(readfile(configFile))
+    end)
+    if success and decoded then
+        Config = decoded
+    end
+end
+
+local function saveConfig()
+    if writefile then
+        pcall(function()
+            writefile(configFile, HttpService:JSONEncode(Config))
+        end)
+    end
+end
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "L7_Flash"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = playerGui
+
+local Main = Instance.new("Frame")
+Main.Name = "Main"
+Main.Size = UDim2.new(0, 200, 0, 350) -- Menü yüksekliği küçültülüp sıkıştırıldı
+Main.Position = UDim2.new(0.5, -100, 0.5, -175)
+Main.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+Main.BorderSizePixel = 0
+Main.Parent = ScreenGui
+
+local MainCorner = Instance.new("UICorner")
+MainCorner.CornerRadius = UDim.new(0, 14)
+MainCorner.Parent = Main
+
+local MainStroke = Instance.new("UIStroke")
+MainStroke.Thickness = 2.2
+MainStroke.Color = Color3.fromRGB(255, 255, 255)
+MainStroke.Parent = Main
+
+local StrokeGradient = Instance.new("UIGradient")
+StrokeGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(30, 30, 35)),
+    ColorSequenceKeypoint.new(0.42, Color3.fromRGB(30, 30, 35)),
+    ColorSequenceKeypoint.new(0.47, Color3.fromRGB(140, 200, 255)),
+    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)),
+    ColorSequenceKeypoint.new(0.53, Color3.fromRGB(140, 200, 255)),
+    ColorSequenceKeypoint.new(0.58, Color3.fromRGB(30, 30, 35)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(30, 30, 35))
+})
+StrokeGradient.Rotation = 0
+StrokeGradient.Parent = MainStroke
+
+task.spawn(function()
+    while MainStroke and MainStroke.Parent do
+        StrokeGradient.Rotation = (StrokeGradient.Rotation + 2.5) % 360 
+        task.wait(0.01)
+    end
+end)
+
+local TitleBar = Instance.new("Frame")
+TitleBar.Name = "TitleBar"
+TitleBar.Size = UDim2.new(1, 0, 0, 54)
+TitleBar.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+TitleBar.BackgroundTransparency = 0.65
+TitleBar.BorderSizePixel = 0
+TitleBar.ZIndex = 2
+TitleBar.Parent = Main
+
+local TitleCorner = Instance.new("UICorner")
+TitleCorner.CornerRadius = UDim.new(0, 14)
+TitleCorner.Parent = TitleBar
+
+local TitleLabel = Instance.new("TextLabel")
+TitleLabel.Name = "Title"
+TitleLabel.Size = UDim2.new(1, -20, 0, 22)
+TitleLabel.Position = UDim2.new(0, 50, 0, 6)
+TitleLabel.BackgroundTransparency = 1
+TitleLabel.Text = "L7 Flash TP"
+TitleLabel.TextColor3 = Color3.new(1, 1, 9)
+TitleLabel.Font = Enum.Font.GothamBold
+TitleLabel.TextSize = 19
+TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+TitleLabel.ZIndex = 2
+TitleLabel.Parent = TitleBar
+
+local dragging, dragStart, startPos = false, nil, nil
+TitleBar.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = Main.Position
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local delta = input.Position - dragStart
+        Main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+    end
+end)
+
+local Content = Instance.new("Frame")
+Content.Name = "Content"
+Content.Size = UDim2.new(1,-20, 1, -72)
+Content.Position = UDim2.new(0, 10, 0, 60)
+Content.BackgroundTransparency = 1
+Content.BorderSizePixel = 0
+Content.ZIndex = 2
+Content.Parent = Main
+
+local function createToggle(yOffset, text, toggleVar)
+    local row = Instance.new("Frame")
+    row.Name = text .. "_ToggleRow"
+    row.Size = UDim2.new(1, 0, 0, 34)
+    row.Position = UDim2.new(0, 0, 0, yOffset)
+    row.BackgroundTransparency = 1
+    row.BorderSizePixel = 0
+    row.ZIndex = 3
+    row.Parent = Content
+
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(0.65, 0, 1, 0)
+    label.Position = UDim2.new(0, 0, 0, 0)
+    label.BackgroundTransparency = 1
+    label.Text = text
+    label.TextColor3 = Color3.fromRGB(255, 255, 255)
+    label.Font = Enum.Font.GothamBold
+    label.TextSize = 12.5
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.ZIndex = 4
+    label.Parent = row
+
+    local track = Instance.new("Frame")
+    track.Name = "Track"
+    track.Size = UDim2.new(0, 44, 0, 22)
+    track.Position = UDim2.new(1, -44, 0.5, -11)
+    track.BackgroundColor3 = _G[toggleVar] and Color3.fromRGB(52, 199, 89) or Color3.fromRGB(45, 45, 50)
+    track.BorderSizePixel = 0
+    track.ZIndex = 4
+    track.Parent = row
+
+    local trackCorner = Instance.new("UICorner")
+    trackCorner.CornerRadius = UDim.new(1, 0)
+    trackCorner.Parent = track
+
+    local liquidStroke = Instance.new("UIStroke")
+    liquidStroke.Thickness = 1.6 
+    liquidStroke.Color = Color3.fromRGB(255, 255, 255) 
+    liquidStroke.Parent = track
+
+    local liquidGradient = Instance.new("UIGradient")
+    liquidGradient.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(60, 60, 65)),
+        ColorSequenceKeypoint.new(0.4, Color3.fromRGB(60, 60, 65)),
+        ColorSequenceKeypoint.new(0.46, Color3.fromRGB(150, 220, 255)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)), 
+        ColorSequenceKeypoint.new(0.54, Color3.fromRGB(150, 220, 255)),
+        ColorSequenceKeypoint.new(0.6, Color3.fromRGB(60, 60, 65)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(60, 60, 65))
+    })
+    liquidGradient.Rotation = 0
+    liquidGradient.Parent = liquidStroke
+
+    task.spawn(function()
+        while track and track.Parent do
+            liquidGradient.Rotation = (liquidGradient.Rotation + 4) % 360 
+            task.wait(0.01)
+        end
+    end)
+
+    local circle = Instance.new("Frame")
+    circle.Name = "Circle"
+    circle.Size = UDim2.new(0, 18, 0, 18)
+    circle.AnchorPoint = Vector2.new(0, 0.5)
+    local posOff = UDim2.new(0, 2, 0.5, 0)   
+    local posOn = UDim2.new(1, -20, 0.5, 0)  
+    
+    circle.Position = _G[toggleVar] and posOn or posOff
+    circle.BackgroundColor3 = Color3.fromRGB(255, 255, 255) 
+    circle.BorderSizePixel = 0
+    circle.ZIndex = 5 
+    circle.Parent = track
+
+    local circleCorner = Instance.new("UICorner")
+    circleCorner.CornerRadius = UDim.new(1, 0) 
+    circleCorner.Parent = circle
+
+    local button = Instance.new("TextButton")
+    button.Size = UDim2.new(1, 0, 1, 0)
+    button.BackgroundTransparency = 1
+    button.Text = ""
+    button.ZIndex = 6
+    button.Parent = row
+
+    button.MouseButton1Click:Connect(function()
+        _G[toggleVar] = not _G[toggleVar]
+        local isOn = _G[toggleVar]
+        local targetColor = isOn and Color3.fromRGB(52, 199, 89) or Color3.fromRGB(45, 45, 50)
+        local targetPos = isOn and posOn or posOff
+        
+        local tweenInfo = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+        TweenService:Create(track, tweenInfo, {BackgroundColor3 = targetColor}):Play()
+        TweenService:Create(circle, tweenInfo, {Position = targetPos}):Play()
+        Config[toggleVar] = isOn
+        saveConfig()
+    end)
+end
+
+
+local function createWhiteAction(yOffset, text, isToggle)
+    local button = Instance.new("TextButton")
+    button.Size = UDim2.new(1, 0, 0, 34)
+    button.Position = UDim2.new(0, 0, 0, yOffset)
+    button.BackgroundColor3 = Color3.fromRGB(240, 240, 240) -- Bembeyaz Buton
+    button.AutoButtonColor = false
+    button.BorderSizePixel = 0
+    button.Text = ""
+    button.ZIndex = 3
+    button.Parent = Content
+
+    local btnCorner = Instance.new("UICorner")
+    btnCorner.CornerRadius = UDim.new(0, 9)
+    btnCorner.Parent = button
+
+    local btnLabel = Instance.new("TextLabel")
+    btnLabel.Size = UDim2.new(1, 0, 1, 0)
+    btnLabel.BackgroundTransparency = 1
+    btnLabel.TextColor3 = Color3.fromRGB(10, 10, 10) -- Simsiyah Yazı
+    btnLabel.Font = Enum.Font.GothamBold
+    btnLabel.TextSize = 12.5
+    btnLabel.TextXAlignment = Enum.TextXAlignment.Center
+    btnLabel.TextYAlignment = Enum.TextYAlignment.Center
+    btnLabel.ZIndex = 4
+    btnLabel.Text = text
+    btnLabel.Parent = button
+
+    -- ETRAFINDA DÖNEN SİYAH SIVI (BLACK LIQUID) EFEKTİ
+    local liquidStroke = Instance.new("UIStroke")
+    liquidStroke.Thickness = 1.6
+    liquidStroke.Color = Color3.fromRGB(255, 255, 255) 
+    liquidStroke.Parent = button
+
+    local liquidGradient = Instance.new("UIGradient")
+    -- Arka planla aynı beyazlık, sadece ortasında yoğun siyah sıvı akıyor
+    liquidGradient.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(240, 240, 240)),
+        ColorSequenceKeypoint.new(0.4, Color3.fromRGB(240, 240, 240)),
+        ColorSequenceKeypoint.new(0.46, Color3.fromRGB(100, 100, 100)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(0, 0, 0)), -- Siyah sıvı özü
+        ColorSequenceKeypoint.new(0.54, Color3.fromRGB(100, 100, 100)),
+        ColorSequenceKeypoint.new(0.6, Color3.fromRGB(240, 240, 240)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(240, 240, 240))
+    })
+    liquidGradient.Rotation = 0
+    liquidGradient.Parent = liquidStroke
+
+    task.spawn(function()
+        while button and button.Parent do
+            liquidGradient.Rotation = (liquidGradient.Rotation + 3) % 360 
+            task.wait(0.01)
+        end
+    end)
+
+    button.MouseEnter:Connect(function()
+        TweenService:Create(button, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(220, 220, 220)}):Play()
+    end)
+    button.MouseLeave:Connect(function()
+        local c = (isToggle and _G.alignCameraEnabled) and Color3.fromRGB(200, 200, 200) or Color3.fromRGB(240, 240, 240)
+        TweenService:Create(button, TweenInfo.new(0.2), {BackgroundColor3 = c}):Play()
+    end)
+
+    return button, btnLabel
+end
+
+
+
+_G.flashEnabled = Config.flashEnabled
+_G.giantEnabled = Config.giantEnabled
+_G.zeroGravityEnabled = Config.zeroGravityEnabled
+_G.alignCameraEnabled = Config.alignCameraEnabled
+
+-- Kompakt Boşluklar (Y Offsets birbirine yaklaştırıldı)
+createToggle(0, "FLASH TP:", "flashEnabled")
+createToggle(38, "GIANT POTION:", "giantEnabled")
+
+
+-- Steal Progress Bar
+local StealBarBG = Instance.new("Frame")
+StealBarBG.Name = "StealBarBG"
+StealBarBG.Size = UDim2.new(1, 0, 0, 16)
+StealBarBG.Position = UDim2.new(0, 0, 0, 82) -- Pozisyon kompaktlaştırıldı
+StealBarBG.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+StealBarBG.BorderSizePixel = 0
+StealBarBG.ZIndex = 2
+StealBarBG.Parent = Content
+
+local BGCorner = Instance.new("UICorner")
+BGCorner.CornerRadius = UDim.new(0, 8)
+BGCorner.Parent = StealBarBG
+
+local StealInner = Instance.new("Frame")
+StealInner.Size = UDim2.new(1, -8, 1, -4)
+StealInner.Position = UDim2.new(0, 4, 0, 2)
+StealInner.BackgroundColor3 = Color3.fromRGB(12, 12, 12)
+StealInner.BorderSizePixel = 0
+StealInner.ZIndex = 2
+StealInner.Parent = StealBarBG
+
+local InnerCorner = Instance.new("UICorner")
+InnerCorner.CornerRadius = UDim.new(1, 0)
+InnerCorner.Parent = StealInner
+
+local StealFill = Instance.new("Frame")
+StealFill.Name = "Fill"
+StealFill.Size = UDim2.new(0, 0, 1, 0)
+StealFill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+StealFill.BorderSizePixel = 0
+StealFill.ZIndex = 2
+StealFill.Parent = StealInner
+
+local FillCorner = Instance.new("UICorner")
+FillCorner.CornerRadius = UDim.new(1, 0)
+FillCorner.Parent = StealFill
+
+
+local SliderArea = Instance.new("Frame")
+SliderArea.Size = UDim2.new(1, 0, 0, 42)
+SliderArea.Position = UDim2.new(0, 0, 0, 106)
+SliderArea.BackgroundTransparency = 1
+SliderArea.ZIndex = 2
+SliderArea.Parent = Content
+
+local TriggerLabel = Instance.new("TextLabel")
+TriggerLabel.Size = UDim2.new(1, 0, 0, 15)
+TriggerLabel.BackgroundTransparency = 1
+TriggerLabel.Text = "L7 TRIGGER: 91%"
+TriggerLabel.TextColor3 = Color3.new(1, 1, 1)
+TriggerLabel.Font = Enum.Font.GothamBold
+TriggerLabel.TextSize = 10.5
+TriggerLabel.TextXAlignment = Enum.TextXAlignment.Left
+TriggerLabel.ZIndex = 2
+TriggerLabel.Parent = SliderArea
+
+local SliderTrack = Instance.new("Frame")
+SliderTrack.Size = UDim2.new(1, 0, 0, 6)
+SliderTrack.Position = UDim2.new(0, 0, 0, 22)
+SliderTrack.BackgroundColor3 = Color3.fromRGB(0, 1, 1)
+SliderTrack.BorderSizePixel = 0
+SliderTrack.ZIndex = 2
+SliderTrack.Parent = SliderArea
+
+local TrackCorner = Instance.new("UICorner")
+TrackCorner.CornerRadius = UDim.new(1, 0)
+TrackCorner.Parent = SliderTrack
+
+local SliderFill = Instance.new("Frame")
+SliderFill.Size = UDim2.new(0.91, 0, 1, 0)
+SliderFill.BackgroundColor3 = Color3.fromRGB(0, 255, 0)
+SliderFill.BorderSizePixel = 0
+SliderFill.ZIndex = 2
+SliderFill.Parent = SliderTrack
+
+local SFillCorner = Instance.new("UICorner")
+SFillCorner.CornerRadius = UDim.new(1, 0)
+SFillCorner.Parent = SliderFill
+
+local SliderKnob = Instance.new("TextButton")
+SliderKnob.Size = UDim2.new(0, 15, 0, 15)
+SliderKnob.Position = UDim2.new(0.91, 0, 0.5, 0)
+SliderKnob.AnchorPoint = Vector2.new(0.5, 0.5)
+SliderKnob.BackgroundColor3 = Color3.new(1, 1, 1)
+SliderKnob.BorderSizePixel = 0
+SliderKnob.Text = ""
+SliderKnob.ZIndex = 3
+SliderKnob.Parent = SliderTrack
+
+local KnobCorner = Instance.new("UICorner")
+KnobCorner.CornerRadius = UDim.new(1, 0)
+KnobCorner.Parent = SliderKnob
+
+
+local AlignButton, AlignLabel = createWhiteAction(158, "ALIGN CAMERA [V]", true)
+local KickButton, KickLabel = createWhiteAction(198, "KICK [Q]", false)
+local RejoinButton, RejoinLabel = createWhiteAction(238, "REJOIN [R]", false)
+
+
+local sliderValue = 0.91
+local manualOverride = true
+local triggerBump = false
+local activeTriggers = {}
+local sliderDragging = false
+
+local function updateSlider(x)
+    local trackPos = SliderTrack.AbsolutePosition.X
+    local trackSize = SliderTrack.AbsoluteSize.X
+    local percent = math.clamp((x - trackPos) / trackSize, 0, 1)
+    manualOverride = true
+    sliderValue = percent
+    SliderFill.Size = UDim2.new(percent, 0, 1, 0)
+    SliderKnob.Position = UDim2.new(percent, 0, 0.5, 0)
+    TriggerLabel.Text = "L7 TRIGGER: " .. math.floor(percent * 100) .. "%"
+end
+
+SliderKnob.MouseButton1Down:Connect(function() sliderDragging = true end)
+SliderTrack.InputBegan:Connect(function(inp)
+    if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+        sliderDragging = true
+        updateSlider(inp.Position.X)
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(inp)
+    if sliderDragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+        updateSlider(inp.Position.X)
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(inp)
+    if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+        sliderDragging = false
+    end
+end)
+
+RunService.Heartbeat:Connect(function()
+    if not manualOverride then
+        local base = 0.91
+        sliderValue = triggerBump and (base + 0.015) or base
+        SliderFill.Size = UDim2.new(sliderValue, 0, 1, 0)
+        SliderKnob.Position = UDim2.new(sliderValue, 0, 0.5, 0)
+        TriggerLabel.Text = "L7 TRIGGER: " .. math.floor(sliderValue * 100) .. "%"
+    end
+end)
+
+
+-- AKSİYON FONKSİYONLARI VE KEYBIND DİNLEYİCİ
+local function lookUp58()
+    local camera = workspace.CurrentCamera
+    if not camera then return end
+    local currentCF = camera.CFrame
+    local pitch = math.rad(28.4)
+    local newLookVector = Vector3.new(currentCF.LookVector.X, math.sin(pitch), currentCF.LookVector.Z)
+    camera.CFrame = CFrame.new(camera.CFrame.Position, camera.CFrame.Position + newLookVector)
+end
+
+local function triggerAlignCamera()
+    _G.alignCameraEnabled = not _G.alignCameraEnabled
+    local isOn = _G.alignCameraEnabled
+    if AlignLabel then AlignLabel.Text = "ALIGN CAMERA [V]" end
+    local newColor = isOn and Color3.fromRGB(200, 200, 200) or Color3.fromRGB(240, 240, 240)
+    TweenService:Create(AlignButton, TweenInfo.new(0.25), {BackgroundColor3 = newColor}):Play()
+    Config.alignCameraEnabled = isOn
+    saveConfig()
+    if isOn then lookUp58() end
+end
+
+local function runKick()
+    player:Kick("L7: Oyundan başarıyla kicklendiniz.")
+end
+
+local function runRejoin()
+    if #Players:GetPlayers() <= 1 then
+        TeleportService:Teleport(game.PlaceId, player)
+    else
+        TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player)
+    end
+end
+
+AlignButton.MouseButton1Click:Connect(triggerAlignCamera)
+KickButton.MouseButton1Click:Connect(runKick)
+RejoinButton.MouseButton1Click:Connect(runRejoin)
+
+
+UserInputService.InputBegan:Connect(function(input, gameProcessedEvent)
+    if not gameProcessedEvent then
+        if input.KeyCode == Enum.KeyCode.Q then
+            runKick()
+        elseif input.KeyCode == Enum.KeyCode.R then
+            runRejoin()
+        elseif input.KeyCode == Enum.KeyCode.V then
+            triggerAlignCamera()
+        end
+    end
+end)
+
+
+ProximityPromptService.PromptButtonHoldBegan:Connect(function(prompt)
+    if not _G.flashEnabled and not _G.giantEnabled then return end
+    if activeTriggers[prompt] then return end
+    activeTriggers[prompt] = true
+    local startTime = os.clock()
+    local fired = false
+    StealFill.Size = UDim2.new(0, 0, 1, 0)
+   
+    local connection
+    connection = RunService.PreRender:Connect(function()
+        if not prompt or not prompt.Parent then
+            connection:Disconnect()
+            activeTriggers[prompt] = nil
+            return
+        end
+        local progress = math.clamp((os.clock() - startTime) / prompt.HoldDuration, 0, 1)
+        StealFill.Size = UDim2.new(progress, 0, 1, 0)
+       
+        if not fired and progress >= sliderValue then
+            fired = true
+            connection:Disconnect()
+            activeTriggers[prompt] = nil
+            triggerBump = not triggerBump
+           
+            local char = player.Character
+            if not char then return end
+            local backpack = player:FindFirstChild("Backpack")
+           
+            if _G.flashEnabled then
+                local flash = char:FindFirstChild("Flash Teleport") or (backpack and backpack:FindFirstChild("Flash Teleport"))
+                if flash then
+                    flash.Parent = char
+                    task.spawn(function() flash:Activate() task.wait(0.08) end)
+                end
+            end
+            if _G.giantEnabled then
+                local giant = char:FindFirstChild("Giant Potion") or (backpack and backpack:FindFirstChild("Giant Potion"))
+                if giant then
+                    giant.Parent = char
+                    task.spawn(function() giant:Activate() end)
+                end
+            end
+           
+            task.delay(0.25, function()
+                TweenService:Create(StealFill, TweenInfo.new(0.35, Enum.EasingStyle.Quad), {Size = UDim2.new(0,0,1,0)}):Play()
+            end)
+        end
+    end)
+   
+    prompt.PromptButtonHoldEnded:Connect(function()
+        if not fired then
+            connection:Disconnect()
+            activeTriggers[prompt] = nil
+            TweenService:Create(StealFill, TweenInfo.new(0.3), {Size = UDim2.new(0,0,1,0)}):Play()
+        end
+    end)
+end
+
+for i = 1, 320 do end
+for i = 1, 150 do end
+for i = 1, 90 do end
+for i = 1, 80 do end
+for i = 1, 60 do end
